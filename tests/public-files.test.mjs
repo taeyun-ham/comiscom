@@ -1,6 +1,6 @@
 // 홈페이지가 화면 파일만 공개하는지 본다(COM-WR-0206).
 // Workers Builds는 체크아웃 폴더 전체(.git 포함)를 정적 파일로 올린다. 공개하지 않을 파일은 .assetsignore로 뺀다.
-// 실행: node --test tests/  · 운영 확인: SITE_URL=https://comiscom.kr node --test tests/
+// 실행: node --test tests/public-files.test.mjs  · 운영 확인: SITE_URL=https://comiscom.kr node --test tests/public-files.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
@@ -43,7 +43,7 @@ test("저장소 파일과 .git은 .assetsignore로 빠지고 화면 파일은 �
 
 const SITE = process.env.SITE_URL;
 test("운영: 저장소 파일은 404, 화면 파일은 200", { skip: !SITE && "SITE_URL이 없으면 건너뜀(배포 뒤 확인용)" }, async () => {
-  const hidden = ["/.git/config", "/.git/HEAD", "/CLAUDE.md", "/README.md", "/.vscode/settings.json", "/docs/CLAUDE.md", "/.claude/merge-guard", "/.assetsignore"];
+  const hidden = ["/.git/config", "/.git/HEAD", "/CLAUDE.md", "/README.md", "/.vscode/settings.json", "/docs/CLAUDE.md", "/.claude/merge-guard", "/.assetsignore", "/wrangler.jsonc"];
   const shown = ["/", "/css/style.css", "/js/main.js", "/gpx/"];
   const status = async (p) => (await fetch(SITE.replace(/\/$/, "") + p, { redirect: "follow" })).status;
   const got = {};

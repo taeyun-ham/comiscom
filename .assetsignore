@@ -2,6 +2,7 @@
 # 새 폴더나 파일을 더하면 tests/public-files.test.mjs가 빠졌는지 확인한다.
 .git
 .gitignore
+wrangler.jsonc
 .assetsignore
 .vscode/
 .claude/
