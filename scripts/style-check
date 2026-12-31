@@ -646,6 +646,9 @@ SOURCE_FILES = (("tools/ai-ops/bin/style.py", "scripts/style-check"), ("tools/ai
 SKIP_DEFAULT = ("decisions", "adr", "retro", "CHANGELOG", "journal")
 # 정해서 두는 문구(법적 안내, 기계가 읽는 값)는 그 행 주석에 이 표시를 단다 — 저장소 검사가 그 행만 뺀다(ST-AC-42, 이유는 꼭 적음)
 ALLOW_LINE = re.compile(r"style: 옛 말 허용\([^)]+\)")
+# `style-allow: 사진, 글` — 그 저장소에서만 허용할 낱말(포트폴리오 사이트의 실물 사진처럼 사전의 뜻과 다른 곳, CTO #14102 2).
+# 허용 저장소(실물 사진과 화면 문구가 그 뜻인 사이트)에서만 먹는다 — 그 밖의 저장소나 origin을 못 읽으면 무시하고 알린다(ST-AC-51, PR팀 #14115 2)
+ALLOW_REPOS = ("comiscom-shuarchive", "jhint")
 
 
 def guard_values(root, key):
@@ -655,6 +658,14 @@ def guard_values(root, key):
         if line.startswith(key):
             values += [x.strip() for x in line[len(key):].split(",") if x.strip()]
     return values
+
+
+def repo_name(root):
+    """origin 주소의 저장소 이름(없으면 None)."""
+    import subprocess  # noqa: PLC0415
+    done = subprocess.run(["git", "-C", str(root), "remote", "get-url", "origin"], capture_output=True, text=True)
+    url = done.stdout.strip() if done.returncode == 0 else ""
+    return re.sub(r"\.git$", "", url.rstrip("/").rsplit("/", 1)[-1].rsplit(":", 1)[-1]) or None
 
 
 def skipped(rel, skip):
@@ -694,6 +705,13 @@ def check_repo(root, dic, everything=False, verify=False):
     if state != "on" and not everything:
         return 0, ["style-check: off — 검사하지 않음(고치기가 끝나는 PR에서 on, 지금 걸리는 곳은 --모두로)"]
     skip = guard_values(root, "style-skip:") or list(SKIP_DEFAULT)
+    allow = list(dict.fromkeys(guard_values(root, "style-allow:")))  # 적은 순서대로
+    notes = []
+    if allow and repo_name(root) not in ALLOW_REPOS:
+        notes.append(f"허용 저장소({', '.join(ALLOW_REPOS)})가 아니라 style-allow를 쓰지 않음({', '.join(allow)}) — 사전대로 검사(CTO #14102 2)")
+        allow = []
+    elif allow:
+        notes.append(f"style-allow: {', '.join(allow)} — 이 저장소에서만 허용")
     files = subprocess.run(["git", "-C", str(root), "ls-files", "-z"], capture_output=True, check=True).stdout.decode().split("\0")
     copies = {copy for _, copy in SOURCE_FILES}
     for rel in filter(None, files):
@@ -710,9 +728,12 @@ def check_repo(root, dic, everything=False, verify=False):
         except UnicodeDecodeError:
             continue
         for hit in check(text, dic, ALLOW_LINE.search).found:
+            if hit.old in allow:
+                continue
             out.append(f"{rel}:{text.count(chr(10), 0, hit.start) + 1}: 옛 말 '{hit.old}' → {hit.new}")
-    out.append(f"문체 검사: {len(out)}건" + ("" if out else " — 통과") + f" (style-check: {state})")
-    return (1 if len(out) > 1 else 0), out
+    found = len(out)
+    out.append(f"문체 검사: {found}건" + ("" if found else " — 통과") + f" (style-check: {state})")
+    return (1 if found else 0), notes + out
 
 
 def main(argv):
