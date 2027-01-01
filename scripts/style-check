@@ -17,6 +17,7 @@ repo: git이 추적하는 텍스트 파일 전체를 본다(ST-AC-28). .claude/m
 (경로 패턴 docs/guide/* 도 됨)과 'style: 옛 말 허용(<이유>)' 표시가 있는 행만
 빼고, 'style-check: on'일 때만 걸린 곳이 있으면 종료 코드 1(off면 알리고 0, --모두면 off여도 검사 — 고치는 중에 쓴다).
 --원본확인: scripts/style-check와 style/words.json이 comiscom-ai main 원본(gh REST)과 같은지 먼저 본다(ST-AC-29).
+  gh 로그인이 있는 맥북에서 수동으로 쓴다. CI(맥북 러너 job은 gh 로그인이 없음)는 쓰지 않고, 병합 때 pr-merge가 같은 비교를 한다(CTO #14196 1).
 
 diff: 화면 문장(i18n 파일 *.properties·i18n 폴더의 json·ts, 화면 코드의 문자열 리터럴, 템플릿 html)의 바뀐 행을 짝지어
 [사전대로] · [다른 말로] · [뜻이 바뀜] · [사전 밖]으로 나눈다. 문서(.md)와 테스트 파일은 보지 않는다. 자동 분류는 후보이고
@@ -674,23 +675,39 @@ def skipped(rel, skip):
     return any(x in parts or Path(rel).name.startswith(x) or fnmatch.fnmatchcase(rel, x) for x in skip)
 
 
+def source_problems(read_source, read_copy):
+    """comiscom-ai main 원본과 사본이 같은가 — 다르면 문제 목록(ST-AC-29). style.py repo --원본확인과 pr-merge(병합 때)가 같이 쓴다.
+    read_source(원본 경로) → bytes, 못 읽으면 OSError(이유). read_copy(사본 경로) → bytes, 없으면 None."""
+    problems = []
+    for source, copy in SOURCE_FILES:
+        try:
+            want = read_source(source)
+        except OSError as error:
+            problems.append(f"원본을 못 읽음({source}): {error}")
+            continue
+        if read_copy(copy) != want:
+            problems.append(f"{copy}가 comiscom-ai main의 {source}와 다릅니다 — 원본을 그대로 복사하세요(style-install)")
+    return problems
+
+
 def same_as_source(root):
-    """comiscom-ai main 원본과 사본이 같은가 — 다르면 문제 목록(ST-AC-29)."""
+    """작업 폴더의 사본을 gh REST로 읽은 원본과 비교(ST-AC-29)."""
     import base64  # noqa: PLC0415
     import os  # noqa: PLC0415
     import subprocess  # noqa: PLC0415
-    problems = []
-    for source, copy in SOURCE_FILES:
+
+    def read_source(source):
         done = subprocess.run([os.environ.get("AI_OPS_GH", "gh"), "api", f"repos/{SOURCE_REPO}/contents/{source}?ref=main"],
                               capture_output=True, text=True)
         if done.returncode != 0:
-            problems.append(f"원본을 못 읽음({source}): {(done.stderr or done.stdout).strip()[:200]}")
-            continue
-        want = base64.b64decode(json.loads(done.stdout)["content"])
+            raise OSError((done.stderr or done.stdout).strip()[:200])
+        return base64.b64decode(json.loads(done.stdout)["content"])
+
+    def read_copy(copy):
         path = Path(root) / copy
-        if not path.exists() or path.read_bytes() != want:
-            problems.append(f"{copy}가 comiscom-ai main의 {source}와 다릅니다 — 원본을 그대로 복사하세요(style-install)")
-    return problems
+        return path.read_bytes() if path.exists() else None
+
+    return source_problems(read_source, read_copy)
 
 
 def check_repo(root, dic, everything=False, verify=False):
