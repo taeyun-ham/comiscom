@@ -1,0 +1,7 @@
+# 병합 권한(docs/orgs/tech.md 웹팀, CTO #14081)
+merge-teams: cto, platform-pr
+ceo-check: yes
+# 문체 검사(COM-WR-0192) — scripts/style-check repo. style-check: on은 고치기가 끝나는 PR에서(그 PR은 CTO 병합)
+style-check: on
+style-skip: decisions, adr, retro, CHANGELOG, journal
+push-checks: python3 scripts/style-check repo --원본확인
